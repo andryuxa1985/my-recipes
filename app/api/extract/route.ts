@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { extractRecipe, gatewayToken, UserError } from "@/lib/extract";
+import { extractRecipe, gatewayToken, UserError, youtubeId } from "@/lib/extract";
 import { sameSite, tooMany } from "@/lib/guard";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 240;
 
 export async function POST(req: Request) {
   try {
@@ -15,6 +15,7 @@ export async function POST(req: Request) {
     const url = typeof body.url === "string" ? body.url.trim() : "";
     if (!text && !url) throw new UserError("Add a recipe link or paste the recipe text first.");
 
+    if (!text && youtubeId(url) && tooMany(req, "video", 10)) throw new UserError("Too many videos in the last hour. Try again later.");
     const recipe = await extractRecipe({ text, url }, gatewayToken(req.headers));
     return NextResponse.json({ recipe });
   } catch (e) {

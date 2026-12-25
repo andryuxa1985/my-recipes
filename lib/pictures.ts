@@ -1,6 +1,6 @@
 import { list, put } from "@vercel/blob";
 import { supabase } from "@/lib/supabase";
-import { checkPublic, decodeText, fetchPage, findRecipe, UserError } from "@/lib/extract";
+import { checkPublic, decodeText, fetchPage, findRecipe, UserError, youtubeId } from "@/lib/extract";
 
 // An image model covered by Vercel AI Gateway's free monthly credit (about 2 cents a picture).
 const IMAGE_MODEL = "recraft/recraft-v2";
@@ -63,9 +63,9 @@ async function pictureFromLink(link: string): Promise<string | null> {
   let url: URL;
   try { url = new URL(link); } catch { return null; }
   let options: string[] = [];
-  if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(url.hostname)) {
-    const id = url.searchParams.get("v") || url.pathname.match(/^\/(?:shorts\/|embed\/|live\/)?([\w-]{11})(?:\/|$)/)?.[1];
-    if (id) options = [...(url.pathname.startsWith("/shorts/") ? ["oardefault"] : []), "maxresdefault", "hqdefault"].map(n => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/${n}.jpg`);
+  const video = youtubeId(link);
+  if (video) {
+    options = [...(url.pathname.startsWith("/shorts/") ? ["oardefault"] : []), "maxresdefault", "hqdefault"].map(n => `https://i.ytimg.com/vi/${video}/${n}.jpg`);
   } else if (/(^|\.)instagram\.com$/i.test(url.hostname)) {
     return null; // Instagram blocks reading, and its picture links stop working after a while.
   } else {

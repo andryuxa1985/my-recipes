@@ -193,6 +193,7 @@ function RecipeForm({ form, setForm, onSave }: { form: Partial<Recipe>; setForm:
   const [paste, setPaste] = useState(""), [importing, setImporting] = useState(false), [importNote, setImportNote] = useState("");
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false), [photoNote, setPhotoNote] = useState("");
   const file = useRef<HTMLInputElement>(null);
+  const [unread] = useState(!form.ingredients?.some(i => i.name.trim()));
   const set = (fields: Partial<Recipe>) => setForm(f => ({ ...f, ...fields }));
   const ingredients = form.ingredients?.length ? form.ingredients : [{ name: "", quantity: "", unit: "" }];
   const steps = form.instructions?.length ? form.instructions : [""];
@@ -228,9 +229,9 @@ function RecipeForm({ form, setForm, onSave }: { form: Partial<Recipe>; setForm:
 
   return <form className="form" onSubmit={async e => { e.preventDefault(); setBusy(true); await onSave(); setBusy(false); }}>
     <label>Recipe link (optional)<input type="url" placeholder="https://…" value={form.source_url || ""} onChange={e => { const u = e.target.value; set({ source_url: u, source_type: /youtu\.be|youtube\.com/i.test(u) ? "youtube" : /instagram\.com/i.test(u) ? "instagram" : "website" }); }} /></label>
-    {!form.id && <div className="import">
-      <label>Or paste the recipe text or caption<textarea rows={3} placeholder="Useful for Instagram, YouTube and sites that block the app" value={paste} onChange={e => setPaste(e.target.value)} /></label>
-      <button type="button" className="btn primary" disabled={importing || (!paste.trim() && !form.source_url)} onClick={importRecipe}>{importing ? "Reading the recipe…" : "Fill in with AI"}</button>
+    {(!form.id || unread) && <div className="import">
+      <label>Or paste the recipe text or caption<textarea rows={3} placeholder="Useful for Instagram and sites that block the app" value={paste} onChange={e => setPaste(e.target.value)} /></label>
+      <button type="button" className="btn primary" disabled={importing || (!paste.trim() && !form.source_url)} onClick={importRecipe}>{importing ? (/youtu/i.test(form.source_url || "") && !paste.trim() ? "Watching the video…" : "Reading the recipe…") : "Fill in with AI"}</button>
       {importNote && <p role="status">{importNote}</p>}
     </div>}
     <label>Recipe name<input placeholder="e.g. Lemon chicken" value={form.title || ""} onChange={e => set({ title: e.target.value })} /></label>
