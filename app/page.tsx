@@ -196,7 +196,7 @@ function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete, plann
         {!!r.ingredients?.length && <div className="shopping">
           <h3>Shopping list</h3>
           <p className="hint">{needed.length ? "Tick what you already have. Only the rest goes on the list." : "Everything is ticked, so there's nothing to buy."}</p>
-          <SendList title={r.title} lines={needed.map(i => [i.name, amount(i)].filter(Boolean).join(", "))} />
+          <SendList title={r.title} lines={combine([{ title: r.title, scale, ingredients: needed }]).map(i => [i.name, i.amount].filter(Boolean).join(", "))} />
           <p className="hint">Cooking more than one recipe?</p>
           <div className="actions"><button className="btn" onClick={() => onPlan(planned ? null : scale)}>{planned ? "Remove from combined list" : "Add to combined list"}</button>{planned && <button className="btn" onClick={onOpenList}>Open combined list</button>}</div>
         </div>}
