@@ -9,7 +9,7 @@ const VIDEO_MODEL = "google/gemini-2.5-flash";
 const MAX_VIDEO_MINUTES = 40;
 const MAX_TEXT = 30_000;
 const MAX_HTML = 3_000_000;
-const CATEGORIES = ["Breakfast","Lunch","Dinner","Pasta","Fish","Chicken","Baking","Dessert","Uncategorized"];
+const CATEGORIES = ["Breakfast","Lunch","Dinner","Soup","Pasta","Fish","Chicken","Baking","Dessert","Uncategorized"];
 
 export class UserError extends Error {}
 export const PASTE_HINT = "Copy the recipe text or caption and paste it into the box instead.";

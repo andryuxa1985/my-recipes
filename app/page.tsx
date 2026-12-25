@@ -13,7 +13,7 @@ type Recipe = {
 };
 
 const EMAIL = "recipes@aaminiourk.resend.app";
-const CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Pasta", "Fish", "Chicken", "Baking", "Dessert", "Uncategorized"];
+const CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Soup", "Pasta", "Fish", "Chicken", "Baking", "Dessert", "Uncategorized"];
 const blank = (): Partial<Recipe> => ({ title: "", source_url: "", source_type: "website", category: "Uncategorized", servings: null, ingredients: [{ name: "", quantity: "", unit: "" }], instructions: [""] });
 const isLink = (u?: string | null): u is string => !!u && /^https?:\/\//i.test(u);
 const time = (m: number) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`;

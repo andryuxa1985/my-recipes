@@ -42,7 +42,7 @@ h3{margin:0;font-size:17px;font-weight:600}
 .empty{padding:32px 0;text-align:center;color:var(--soft)}
 .tile{display:flex;align-items:center;justify-content:center;background:#d8e2db;color:#2c4a3a;font-size:72px;font-weight:700}
 .tile [role=status]{font-size:16px;font-weight:500}
-.tile-breakfast{background:#c5dfe3}.tile-pasta{background:#f0c9b8}.tile-fish{background:#c6d6e8}.tile-chicken{background:#f2df9a}.tile-baking{background:#ddd0e2}.tile-dessert{background:#efcbd3}
+.tile-soup{background:#f3d3a6}.tile-breakfast{background:#c5dfe3}.tile-pasta{background:#f0c9b8}.tile-fish{background:#c6d6e8}.tile-chicken{background:#f2df9a}.tile-baking{background:#ddd0e2}.tile-dessert{background:#efcbd3}
 
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
 .back{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 8px 0 0;border:0;background:none;font-weight:500}
