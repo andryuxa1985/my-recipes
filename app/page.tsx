@@ -162,7 +162,7 @@ function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { r
       <section className="ingredients">
         <div className="sectionhead"><h2>Ingredients</h2><div className="scale" role="group" aria-label="Recipe amount">{([[0.5, "½×"], [1, "1×"], [2, "2×"]] as [number, string][]).map(([v, label]) => <button key={v} aria-pressed={scale === v} onClick={() => setScale(v)}>{label}</button>)}</div></div>
         {scale !== 1 && <p className="hint">Only this list changes. Amounts written in the steps, cooking times and pan sizes are still for the original recipe.</p>}
-        <ul>{r.ingredients?.map((i, n) => <li key={n}><label><input type="checkbox" /><span>{i.name}</span><b>{[scaleAmount(i.quantity || "", scale), i.unit].filter(Boolean).join(" ")}</b></label></li>)}</ul>
+        <ul>{r.ingredients?.map((i, n) => <li key={n}><label><input type="checkbox" /><span>{i.name}</span><b>{[scaleAmount(i.quantity || "", scale), /^number$/i.test(i.unit || "") ? "" : i.unit].filter(Boolean).join(" ")}</b></label></li>)}</ul>
       </section>
       <section className="steps">
         <h2>Steps</h2>
