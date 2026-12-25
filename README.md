@@ -29,7 +29,7 @@ You explicitly requested no login and no access protection. The included Supabas
 4. Deploy.
 
 ## 4. AI import
-"Fill in with AI" reads a recipe link or pasted text through Vercel AI Gateway and fills in the form for you to check. On Vercel it signs in with the project's own token, so no API key is needed. The model is set in `app/api/extract/route.ts` and is covered by the free monthly credit. For local development, set `AI_GATEWAY_API_KEY`. YouTube, Instagram and some websites block automated reading; paste the caption or recipe text instead. There is no login, so anyone with the site address can use the import and spend the free credit.
+"Fill in with AI" reads a recipe link or pasted text through Vercel AI Gateway and fills in the form for you to check. Recipes in other languages are translated into English; amounts are not converted. On Vercel it signs in with the project's own token, so no API key is needed. The model is set in `app/api/extract/route.ts` and is covered by the free monthly credit. For local development, set `AI_GATEWAY_API_KEY`. YouTube, Instagram and some websites block automated reading; paste the caption or recipe text instead. There is no login, so anyone with the site address can use the import and spend the free credit.
 
 ## Current features
 - Recipe categories and search
