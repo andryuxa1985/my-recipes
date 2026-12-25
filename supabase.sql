@@ -11,7 +11,9 @@ create table if not exists public.recipes (
   ingredients jsonb not null default '[]'::jsonb,
   instructions jsonb not null default '[]'::jsonb,
   notes text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  needs_review boolean not null default false,
+  import_id text unique
 );
 alter table public.recipes enable row level security;
 -- Intentionally public read/write: user explicitly requested no login or access protection.
