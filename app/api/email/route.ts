@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { addPicture } from "@/lib/pictures";
-import { decodeText, extractRecipe, gatewayToken, sourceType, UserError, type ExtractedRecipe } from "@/lib/extract";
+import { decodeText, extractFromFiles, extractRecipe, gatewayToken, sourceType, UserError, type ExtractedRecipe, type RecipeFile } from "@/lib/extract";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -31,29 +31,67 @@ function plainText(email: { text?: string | null; html?: string | null }) {
     .replace(/<\/(p|div|li|h\d|tr)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")).trim();
 }
 
-async function save(importId: string, subject: string, body: string, token: string | null) {
+const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", pdf: "application/pdf" };
+type Attachment = { filename?: string | null; content_type?: string | null; size?: number; download_url?: string };
+
+// Downloads pictures and PDFs sent with the email. Tiny images are usually logos in a signature.
+async function attachedFiles(emailId: string, key: string): Promise<RecipeFile[]> {
+  const res = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(emailId)}/attachments`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Attachments: ${res.status}`);
+  const list = ((await res.json()).data || []) as Attachment[];
+  const files: RecipeFile[] = [];
+  let total = 0;
+  // Phones name screenshots by time, so sorting by name puts them in order.
+  for (const a of [...list].sort((x, y) => (x.filename || "").localeCompare(y.filename || "", "en", { numeric: true }))) {
+    const given = (a.content_type || "").split(";")[0].trim().toLowerCase();
+    const mediaType = Object.values(TYPES).includes(given) ? given : TYPES[(a.filename || "").split(".").pop()?.toLowerCase() || ""];
+    if (!mediaType || !a.download_url?.startsWith("https://") || (a.size ?? 0) < 8_000 || files.length >= 10) continue;
+    if (total + (a.size ?? 0) > 15_000_000) continue;
+    const file = await fetch(a.download_url, { signal: AbortSignal.timeout(20_000) });
+    if (!file.ok) throw new Error(`Attachment download: ${file.status}`);
+    const data = new Uint8Array(await file.arrayBuffer());
+    total += data.length;
+    files.push({ data, mediaType });
+  }
+  return files;
+}
+
+async function save(importId: string, subject: string, body: string, token: string | null, key: string, retryId?: string) {
   const url = body.match(/https?:\/\/[^\s<>"']+/i)?.[0].replace(/[).,;\]]+$/, "") || "";
   const words = body.replace(/https?:\/\/[^\s<>"']+/gi, " ").trim();
-  // A long message is probably the recipe itself; a short one is just a link.
-  const attempts = words.length > 200 ? [{ text: words }, ...(url ? [{ url }] : [])] : url ? [{ url }] : [{ text: words }];
+  let files: RecipeFile[] = [], problem = "";
+  try { files = await attachedFiles(importId, key); }
+  catch (e) { console.error("Attachments failed", e instanceof Error ? e.message : e); problem = "The attached pictures couldn't be opened."; }
 
-  let recipe: ExtractedRecipe | null = null, problem = "";
+  // A long message is probably the recipe itself. Otherwise the pictures or the link hold it.
+  const one = async (from: { text?: string; url?: string }) => [await extractRecipe(from, token)];
+  const attempts: (() => Promise<ExtractedRecipe[]>)[] = [];
+  if (words.length > 200) attempts.push(() => one({ text: words }));
+  if (files.length) attempts.push(() => extractFromFiles(files, words.slice(0, 200), token));
+  if (url) attempts.push(() => one({ url }));
+  if (!attempts.length) attempts.push(() => one({ text: words }));
+
+  let recipes: ExtractedRecipe[] = [];
   for (const attempt of attempts) {
-    try { recipe = await extractRecipe(attempt, token); break; }
+    try { recipes = await attempt(); if (recipes.length) break; }
     catch (e) {
       problem ||= e instanceof UserError ? e.message : "Something went wrong while reading it.";
       if (!(e instanceof UserError)) console.error("Email import failed", e);
     }
   }
   // The site is public, so text from the email itself (signatures, phone numbers) is never saved here.
-  const name = subject.replace(/^((re|fwd?):\s*)+/i, "").trim().replace(/^watch\s+["“](.+)["”]\s+on youtube$/i, "$1");
-  const row = recipe ?? { title: name || "Recipe from email", category: "Uncategorized", ingredients: [], instructions: [], notes: `This recipe couldn't be read automatically. ${problem}` };
-  const { data: saved, error } = await supabase!.from("recipes").insert({ ...row, title: row.title || "Recipe from email", source_url: url || null, source_type: sourceType(url), needs_review: true, import_id: importId }).select("id, title, source_url, ingredients").single();
-  if (error && error.code !== "23505") console.error("Could not save emailed recipe", error.message);
-  if (!saved) return;
-  // Without a readable recipe, use a photo from the link only.
-  try { await addPicture(saved, token, !!recipe); }
-  catch (e) { console.error("Could not add a picture", e instanceof Error ? e.message : e); }
+  const name = subject.replace(/^((re|fwd?):\s*)+/i, "").trim().replace(/^watch\s+["“](.+)["”]\s+on youtube$/i, "$1").replace(/^sent from .*$/i, "");
+  const rows = recipes.length ? recipes : [{ title: name || "Recipe from email", category: "Uncategorized", ingredients: [], instructions: [], notes: `This recipe couldn't be read automatically. ${problem}` }];
+  for (const [n, row] of rows.entries()) {
+    const fields = { ...row, title: row.title || "Recipe from email", source_url: url || null, source_type: sourceType(url), needs_review: true, import_id: n ? `${importId}#${n + 1}` : importId };
+    const table = supabase!.from("recipes");
+    const { data: saved, error } = await (n === 0 && retryId ? table.update(fields).eq("id", retryId) : table.insert(fields)).select("id, title, source_url, ingredients, image_url").single();
+    if (error && error.code !== "23505") console.error("Could not save emailed recipe", error.message);
+    if (!saved || saved.image_url) continue;
+    // Without a readable recipe, use a photo from the link only.
+    try { await addPicture(saved, token, recipes.length > 0); }
+    catch (e) { console.error("Could not add a picture", e instanceof Error ? e.message : e); }
+  }
 }
 
 export async function POST(req: Request) {
@@ -71,9 +109,10 @@ export async function POST(req: Request) {
     console.log("Ignored an email from a sender that isn't on the list.");
     return NextResponse.json({ ok: true });
   }
-  // Resend can deliver the same event twice.
-  const { data: existing } = await supabase.from("recipes").select("id").eq("import_id", id).limit(1);
-  if (existing?.length) return NextResponse.json({ ok: true });
+  // Resend can deliver the same event twice. A recipe that couldn't be read is tried again.
+  const { data: existing } = await supabase.from("recipes").select("id, ingredients, instructions, needs_review").eq("import_id", id).limit(1);
+  const old = existing?.[0];
+  if (old && (!old.needs_review || old.ingredients?.length || old.instructions?.length)) return NextResponse.json({ ok: true });
 
   const res = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) {
@@ -87,6 +126,6 @@ export async function POST(req: Request) {
   }
 
   const token = gatewayToken(req.headers);
-  after(() => save(id, String(email.subject || ""), plainText(email), token));
+  after(() => save(id, String(email.subject || ""), plainText(email), token, key, old?.id));
   return NextResponse.json({ ok: true });
 }
