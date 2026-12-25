@@ -1,21 +1,22 @@
 import { NextResponse } from "next/server";
 import { gatewayToken, UserError } from "@/lib/extract";
 import { sameSite, tooMany } from "@/lib/guard";
-import { addPicture } from "@/lib/pictures";
+import { addPicture, replaceWithAi } from "@/lib/pictures";
 import { supabase } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-// Finds or makes a picture for a saved recipe that doesn't have one.
+// Finds or makes a picture for a saved recipe, or replaces it with an AI one.
 export async function POST(req: Request) {
   try {
     if (!sameSite(req)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
     if (tooMany(req, "picture", 20)) throw new UserError("Too many pictures in the last hour. Try again later.");
-    const { id } = await req.json().catch(() => ({}));
+    const { id, replace } = await req.json().catch(() => ({}));
     if (!supabase || typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new UserError("That recipe couldn't be found.");
     const { data: recipe } = await supabase.from("recipes").select("id, title, source_url, ingredients, image_url, image_kind").eq("id", id).maybeSingle();
     if (!recipe) throw new UserError("That recipe couldn't be found.");
+    if (replace === true && recipe.image_kind !== "upload") return NextResponse.json(await replaceWithAi(recipe, gatewayToken(req.headers)));
     if (recipe.image_url) return NextResponse.json({ image_url: recipe.image_url, image_kind: recipe.image_kind });
     return NextResponse.json(await addPicture(recipe, gatewayToken(req.headers)));
   } catch (e) {

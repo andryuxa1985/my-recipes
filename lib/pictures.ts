@@ -79,7 +79,7 @@ async function createPicture(recipe: RecipeForPicture, token: string | null) {
   if (!token) throw new UserError("AI pictures aren't connected on this website yet.");
   if (await overLimit("ai", AI_PICTURES_PER_DAY)) throw new UserError("Today's limit for AI pictures has been reached. Try again tomorrow.");
   const main = (recipe.ingredients || []).slice(0, 8).map(i => i.name).join(", ").slice(0, 300);
-  const prompt = `Natural food photograph of the finished dish: ${recipe.title.slice(0, 150)}.${main ? ` Made with ${main}.` : ""} Served on simple tableware on a light neutral table, soft window daylight, shot at 45 degrees, realistic texture, no text, no people`;
+  const prompt = `Beautiful, appetizing food photograph of the finished dish: ${recipe.title.slice(0, 150)}.${main ? ` Made with ${main}.` : ""} Served on simple tableware on a light neutral table, soft window daylight, shot at 45 degrees, realistic texture, no text, no people`;
   const res = await fetch("https://ai-gateway.vercel.sh/v1/images/generations", {
     method: "POST", signal: AbortSignal.timeout(55_000),
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -94,12 +94,31 @@ async function createPicture(recipe: RecipeForPicture, token: string | null) {
   return storePicture("ai", Buffer.from(b64, "base64"));
 }
 
-// Uses the photo from the recipe link, or makes one with AI if there isn't one.
-export async function addPicture(recipe: RecipeForPicture, token: string | null, allowAi = true): Promise<Picture | null> {
-  const fromLink = recipe.source_url ? await pictureFromLink(recipe.source_url) : null;
-  if (!fromLink && !allowAi) return null;
-  const picture: Picture = fromLink ? { image_url: fromLink, image_kind: "link" } : { image_url: await createPicture(recipe, token), image_kind: "ai" };
-  const { error } = await supabase!.from("recipes").update(picture).eq("id", recipe.id).is("image_url", null);
+async function savePicture(id: string, picture: Picture, replace: boolean) {
+  const change = supabase!.from("recipes").update(picture).eq("id", id);
+  const { error } = await (replace ? change : change.is("image_url", null));
   if (error) throw new Error(error.message);
   return picture;
+}
+
+// Recipe websites usually have a good photo of the dish, so that is used first. Video thumbnails
+// often show faces and lettering, so videos get an AI picture and keep the thumbnail as a backup.
+export async function addPicture(recipe: RecipeForPicture, token: string | null, allowAi = true): Promise<Picture | null> {
+  const link = recipe.source_url || "";
+  const isVideo = !!youtubeId(link);
+  let problem: unknown;
+  if (isVideo && allowAi) {
+    try { return await savePicture(recipe.id, { image_url: await createPicture(recipe, token), image_kind: "ai" }, false); }
+    catch (e) { problem = e; }
+  }
+  const fromLink = link ? await pictureFromLink(link) : null;
+  if (fromLink) return savePicture(recipe.id, { image_url: fromLink, image_kind: "link" }, false);
+  if (problem) throw problem;
+  if (!allowAi) return null;
+  return savePicture(recipe.id, { image_url: await createPicture(recipe, token), image_kind: "ai" }, false);
+}
+
+// Replaces the current picture with a new AI one, when someone asks for it.
+export async function replaceWithAi(recipe: RecipeForPicture, token: string | null): Promise<Picture> {
+  return savePicture(recipe.id, { image_url: await createPicture(recipe, token), image_kind: "ai" }, true);
 }

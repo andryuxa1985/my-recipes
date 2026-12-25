@@ -58,10 +58,10 @@ export default function Home() {
   function change(id: string, fields: Partial<Recipe>) { setRecipes(all => all.map(r => r.id === id ? { ...r, ...fields } : r)); }
   function startNew() { setForm(blank()); go("form"); }
 
-  async function findPicture(id: string) {
+  async function findPicture(id: string, replace = false) {
     setFinding(all => [...all, id]);
     try {
-      const res = await fetch("/api/picture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+      const res = await fetch("/api/picture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, replace }) });
       const out = await res.json();
       if (res.ok && out) change(id, out); else setMessage(out?.error || "The picture couldn't be added. Try again.");
     } catch { setMessage("The picture couldn't be added. Check your connection and try again."); }
@@ -107,7 +107,7 @@ export default function Home() {
   if (view === "recipe" && selected) return <div className="page">
     <div className="bar"><button className="back" onClick={() => go("list")}><Arrow />All recipes</button><button className="btn" onClick={() => { setForm({ ...selected }); go("form"); }}>Edit</button></div>
     {message && <p className="message" role="status">{message}</p>}
-    <RecipeView key={selected.id} recipe={selected} finding={finding.includes(selected.id)} onReviewed={() => markReviewed(selected)} onPicture={() => findPicture(selected.id)} onDelete={() => remove(selected)} />
+    <RecipeView key={selected.id} recipe={selected} finding={finding.includes(selected.id)} onReviewed={() => markReviewed(selected)} onPicture={replace => findPicture(selected.id, replace)} onDelete={() => remove(selected)} />
   </div>;
 
   return <div className="page">
@@ -133,7 +133,7 @@ export default function Home() {
 
 function Arrow() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 3 5 9l6 6" /></svg>; }
 
-function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { recipe: Recipe; finding: boolean; onReviewed: () => void; onPicture: () => void; onDelete: () => void }) {
+function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { recipe: Recipe; finding: boolean; onReviewed: () => void; onPicture: (replace: boolean) => void; onDelete: () => void }) {
   const [scale, setScale] = useState(1);
   const [qr, setQr] = useState("");
   const facts: [string, React.ReactNode][] = [];
@@ -155,7 +155,8 @@ function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { r
       <figure>
         <Photo recipe={r} finding={finding} className="large" />
         {r.image_url && r.image_kind === "ai" && <figcaption>AI-made picture. Your dish may look different.</figcaption>}
-        {!r.image_url && !finding && <figcaption><button className="btn" onClick={onPicture}>Add a picture</button></figcaption>}
+        {r.image_url && r.image_kind !== "upload" && <button className="textbutton" disabled={finding} onClick={() => onPicture(true)}>{finding ? "Creating a picture…" : r.image_kind === "ai" ? "Try another AI picture" : "Create an AI picture"}</button>}
+        {!r.image_url && !finding && <figcaption><button className="btn" onClick={() => onPicture(false)}>Add a picture</button></figcaption>}
       </figure>
     </div>
     <div className="columns">
