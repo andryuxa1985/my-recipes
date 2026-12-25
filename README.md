@@ -38,7 +38,7 @@ Emails sent to the Resend receiving address are posted to `/api/email`. Only add
 Every new recipe gets a picture: the photo from its recipe website if there is one, otherwise an AI-made one, which is labeled. Videos get an AI picture, with the thumbnail as a backup. You can also upload your own. AI pictures and uploads are stored in a public Vercel Blob store connected to the project. Daily limits are set in `lib/pictures.ts`.
 
 ## Current features
-- Shopping list: send unticked ingredients to Notes, Keep or another app, or copy them
+- Shopping list: combine several recipes, then send unticked ingredients to Notes, Keep or another app, or copy them (the choice of recipes is remembered per device)
 - Recipe categories and search
 - Add and edit recipes (ingredients and instructions; the source link is optional)
 - Cloud persistence through Supabase

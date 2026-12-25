@@ -64,7 +64,10 @@ h3{margin:0;font-size:17px;font-weight:600}
 .ingredients label span{flex:1;min-width:0;overflow-wrap:break-word}.ingredients b{max-width:50%;font-weight:600;text-align:right}
 .ingredients input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--green)}
 .ingredients input:checked~*{color:#69726b;text-decoration:line-through}
-.shopping{margin-top:24px}.shopping .hint{margin:4px 0 14px}.shopping [role=status]{margin:12px 0 0}
+.shopping{margin-top:24px}.shopping .textbutton{margin-top:14px}
+.ingredients small{display:block;color:var(--soft);font-size:14px}
+.choose li{padding-bottom:4px}.choose .scale{width:max-content;margin:0 0 10px 32px}.choose input:checked~*{color:inherit!important;text-decoration:none!important}
+.shopping .hint{margin:4px 0 14px}.shopping [role=status]{margin:12px 0 0}
 .steps h2{line-height:52px}
 .steps ol{display:flex;flex-direction:column;gap:22px}
 .steps li{display:flex;gap:18px;font-size:18px}.steps li span:last-child{flex:1;min-width:0;max-width:62ch;overflow-wrap:break-word}
@@ -86,7 +89,7 @@ h3{margin:0;font-size:17px;font-weight:600}
 
 @media(max-width:760px){
 .page{padding:20px 20px 110px}
-.top{flex-wrap:wrap;gap:14px}.brand{width:100%;font-size:20px}
+.top{flex-wrap:wrap;gap:14px}.brand{flex:1;font-size:20px}.search{order:3;flex:1 0 100%}.listbutton{min-height:44px;padding:0 18px}
 .add{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:2;min-height:56px;padding:0 26px;border-radius:28px;font-size:17px;box-shadow:0 6px 18px rgba(18,40,28,.28)}
 .heading{margin-top:28px}.emailnote{font-size:15px}
 .tabs{gap:24px;margin:14px -20px 0;padding:0 20px}

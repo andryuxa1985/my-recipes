@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { scaleAmount } from "@/lib/amounts";
+import { combine } from "@/lib/shopping";
 import { supabase } from "@/lib/supabase";
 
 type Ingredient = { name: string; quantity: string; unit: string };
@@ -12,6 +13,8 @@ type Recipe = {
   needs_review?: boolean; image_url?: string | null; image_kind?: "link" | "ai" | "upload" | null;
 };
 
+type Planned = { id: string; scale: number };
+const SAVED_LIST = "my-recipes-shopping-list";
 const EMAIL = "recipes@aaminiourk.resend.app";
 const CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Soup", "Pasta", "Fish", "Chicken", "Baking", "Dessert", "Uncategorized"];
 const blank = (): Partial<Recipe> => ({ title: "", source_url: "", source_type: "website", category: "Uncategorized", servings: null, ingredients: [{ name: "", quantity: "", unit: "" }], instructions: [""] });
@@ -30,7 +33,7 @@ function Photo({ recipe, finding, className }: { recipe: Pick<Recipe, "title" | 
 export default function Home() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(!!supabase);
-  const [view, setView] = useState<"list" | "recipe" | "form">("list");
+  const [view, setView] = useState<"list" | "recipe" | "form" | "shopping">("list");
   const [openId, setOpenId] = useState("");
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -38,6 +41,22 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [finding, setFinding] = useState<string[]>([]);
   const selected = recipes.find(r => r.id === openId);
+  const [planned, setPlanned] = useState<Planned[]>([]);
+  const [have, setHave] = useState<string[]>([]);
+  const [ready, setReady] = useState(false);
+
+  // The shopping list is remembered on this device only.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVED_LIST) || "{}");
+      if (Array.isArray(saved.planned)) setPlanned(saved.planned.filter((p: Planned) => typeof p?.id === "string" && [0.5, 1, 2].includes(p.scale)));
+      if (Array.isArray(saved.have)) setHave(saved.have.filter((k: unknown) => typeof k === "string"));
+    } catch { /* start with an empty list */ }
+    setReady(true);
+  }, []);
+  useEffect(() => { if (ready) try { localStorage.setItem(SAVED_LIST, JSON.stringify({ planned, have })); } catch { /* the list still works until the page closes */ } }, [planned, have, ready]);
+  const plannedCount = planned.filter(p => recipes.some(r => r.id === p.id)).length;
+  function plan(id: string, scale: number | null) { setPlanned(all => scale === null ? all.filter(p => p.id !== id) : all.some(p => p.id === id) ? all.map(p => p.id === id ? { id, scale } : p) : [...all, { id, scale }]); }
 
   useEffect(() => {
     (async () => {
@@ -54,7 +73,7 @@ export default function Home() {
     return recipes.filter(r => (filter === "All" || r.category === filter) && `${r.title} ${r.category} ${r.ingredients?.map(i => i.name).join(" ")}`.toLowerCase().includes(words));
   }, [recipes, filter, search]);
 
-  function go(next: "list" | "recipe" | "form", id = "") { setView(next); setOpenId(id); setMessage(""); window.scrollTo(0, 0); }
+  function go(next: "list" | "recipe" | "form" | "shopping", id = "") { setView(next); setOpenId(id); setMessage(""); window.scrollTo(0, 0); }
   function change(id: string, fields: Partial<Recipe>) { setRecipes(all => all.map(r => r.id === id ? { ...r, ...fields } : r)); }
   function startNew() { setForm(blank()); go("form"); }
 
@@ -104,16 +123,22 @@ export default function Home() {
     {message && <p className="message" role="status">{message}</p>}
   </div>;
 
+  if (view === "shopping") return <div className="page">
+    <div className="bar"><button className="back" onClick={() => go("list")}><Arrow />All recipes</button></div>
+    <ShoppingList recipes={recipes} loading={loading} planned={planned} plan={plan} have={have} setHave={setHave} onClear={() => { setPlanned([]); setHave([]); }} />
+  </div>;
+
   if (view === "recipe" && selected) return <div className="page">
     <div className="bar"><button className="back" onClick={() => go("list")}><Arrow />All recipes</button><button className="btn" onClick={() => { setForm({ ...selected }); go("form"); }}>Edit</button></div>
     {message && <p className="message" role="status">{message}</p>}
-    <RecipeView key={selected.id} recipe={selected} finding={finding.includes(selected.id)} onReviewed={() => markReviewed(selected)} onPicture={replace => findPicture(selected.id, replace)} onDelete={() => remove(selected)} />
+    <RecipeView key={selected.id} recipe={selected} finding={finding.includes(selected.id)} onReviewed={() => markReviewed(selected)} onPicture={replace => findPicture(selected.id, replace)} onDelete={() => remove(selected)} planned={planned.some(p => p.id === selected.id)} onPlan={scale => plan(selected.id, scale)} onOpenList={() => go("shopping")} />
   </div>;
 
   return <div className="page">
     <header className="top">
       <div className="brand">My Recipes</div>
       <label className="search"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M12.2 12.2 16 16" /></svg><input type="search" aria-label="Search recipes or ingredients" placeholder="Search recipes or ingredients" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <button className="btn listbutton" onClick={() => go("shopping")}>Shopping list{plannedCount > 0 && ` (${plannedCount})`}</button>
       <button className="btn primary add" onClick={startNew}>Add recipe</button>
     </header>
     <div className="heading">
@@ -133,27 +158,13 @@ export default function Home() {
 
 function Arrow() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 3 5 9l6 6" /></svg>; }
 
-function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { recipe: Recipe; finding: boolean; onReviewed: () => void; onPicture: (replace: boolean) => void; onDelete: () => void }) {
+function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete, planned, onPlan, onOpenList }: { recipe: Recipe; finding: boolean; onReviewed: () => void; onPicture: (replace: boolean) => void; onDelete: () => void; planned: boolean; onPlan: (scale: number | null) => void; onOpenList: () => void }) {
   const [scale, setScale] = useState(1);
   const [qr, setQr] = useState("");
   const [have, setHave] = useState<number[]>([]);
-  const [listNote, setListNote] = useState("");
-  const canShare = typeof navigator !== "undefined" && "share" in navigator;
   const amount = (i: Ingredient) => [scaleAmount(i.quantity || "", scale), /^number$/i.test(i.unit || "") ? "" : i.unit].filter(Boolean).join(" ");
   const needed = (r.ingredients || []).filter((_, n) => !have.includes(n));
 
-  // One ingredient per line, so Notes and Keep can turn the list into checkboxes.
-  async function sendList(share: boolean) {
-    const title = `Shopping list: ${r.title}`;
-    const text = [title, ...needed.map(i => [i.name, amount(i)].filter(Boolean).join(", "))].join("\n");
-    setListNote("");
-    if (share) {
-      try { await navigator.share({ title, text }); return; }
-      catch (e) { if (e instanceof Error && e.name === "AbortError") return; }
-    }
-    try { await navigator.clipboard.writeText(text); setListNote("List copied. Paste it into Notes, Keep or any other app."); }
-    catch { setListNote("The list couldn't be copied in this browser."); }
-  }
   const facts: [string, React.ReactNode][] = [];
   if (r.prep_minutes) facts.push(["Prep time", time(r.prep_minutes)]);
   if (r.cook_minutes) facts.push(["Cook time", time(r.cook_minutes)]);
@@ -179,14 +190,15 @@ function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { r
     </div>
     <div className="columns">
       <section className="ingredients">
-        <div className="sectionhead"><h2>Ingredients</h2><div className="scale" role="group" aria-label="Recipe amount">{([[0.5, "½×"], [1, "1×"], [2, "2×"]] as [number, string][]).map(([v, label]) => <button key={v} aria-pressed={scale === v} onClick={() => setScale(v)}>{label}</button>)}</div></div>
+        <div className="sectionhead"><h2>Ingredients</h2><div className="scale" role="group" aria-label="Recipe amount">{SCALES.map(([v, label]) => <button key={v} aria-pressed={scale === v} onClick={() => setScale(v)}>{label}</button>)}</div></div>
         {scale !== 1 && <p className="hint">Only this list changes. Amounts written in the steps, cooking times and pan sizes are still for the original recipe.</p>}
         <ul>{r.ingredients?.map((i, n) => <li key={n}><label><input type="checkbox" checked={have.includes(n)} onChange={() => setHave(all => all.includes(n) ? all.filter(x => x !== n) : [...all, n])} /><span>{i.name}</span><b>{amount(i)}</b></label></li>)}</ul>
         {!!r.ingredients?.length && <div className="shopping">
           <h3>Shopping list</h3>
           <p className="hint">{needed.length ? "Tick what you already have. Only the rest goes on the list." : "Everything is ticked, so there's nothing to buy."}</p>
-          <div className="actions">{canShare && <button className="btn" disabled={!needed.length} onClick={() => sendList(true)}>Send to Notes or Keep</button>}<button className="btn" disabled={!needed.length} onClick={() => sendList(false)}>Copy list</button></div>
-          {listNote && <p className="hint" role="status">{listNote}</p>}
+          <SendList title={r.title} lines={needed.map(i => [i.name, amount(i)].filter(Boolean).join(", "))} />
+          <p className="hint">Cooking more than one recipe?</p>
+          <div className="actions"><button className="btn" onClick={() => onPlan(planned ? null : scale)}>{planned ? "Remove from combined list" : "Add to combined list"}</button>{planned && <button className="btn" onClick={onOpenList}>Open combined list</button>}</div>
         </div>}
       </section>
       <section className="steps">
@@ -201,6 +213,59 @@ function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { r
       {qr && <img className="qr" src={qr} alt="QR code for the original recipe" />}
     </footer>
   </article>;
+}
+
+// One ingredient per line, so Notes and Keep can turn the list into checkboxes.
+function SendList({ title, lines }: { title: string; lines: string[] }) {
+  const [note, setNote] = useState("");
+  const canShare = typeof navigator !== "undefined" && "share" in navigator;
+  const heading = `Shopping list: ${title}`;
+  const text = [heading, ...lines].join("\n");
+  async function send(share: boolean) {
+    setNote("");
+    if (share) {
+      try { await navigator.share({ title: heading, text }); return; }
+      catch (e) { if (e instanceof Error && e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); setNote("List copied. Paste it into Notes, Keep or any other app."); }
+    catch { setNote("The list couldn't be copied in this browser."); }
+  }
+  return <>
+    <div className="actions">{canShare && <button className="btn primary" disabled={!lines.length} onClick={() => send(true)}>Send to Notes or Keep</button>}<button className="btn" disabled={!lines.length} onClick={() => send(false)}>Copy list</button></div>
+    {note && <p className="hint" role="status">{note}</p>}
+  </>;
+}
+
+const SCALES: [number, string][] = [[0.5, "½×"], [1, "1×"], [2, "2×"]];
+
+function ShoppingList({ recipes, loading, planned, plan, have, setHave, onClear }: { recipes: Recipe[]; loading: boolean; planned: Planned[]; plan: (id: string, scale: number | null) => void; have: string[]; setHave: React.Dispatch<React.SetStateAction<string[]>>; onClear: () => void }) {
+  const chosen = planned.flatMap(p => { const r = recipes.find(x => x.id === p.id); return r ? [{ title: r.title, scale: p.scale, ingredients: r.ingredients }] : []; });
+  const items = combine(chosen);
+  const needed = items.filter(i => !have.includes(i.key));
+  return <>
+    <h1>Shopping list</h1>
+    <div className="columns">
+      <section className="ingredients">
+        <h2>Recipes</h2>
+        <p className="hint">Tick what you plan to cook.</p>
+        {loading && <p role="status">Loading your recipes…</p>}
+        <ul className="choose">{recipes.map(r => {
+          const p = planned.find(x => x.id === r.id);
+          return <li key={r.id}><label><input type="checkbox" checked={!!p} onChange={() => plan(r.id, p ? null : 1)} /><span>{r.title}</span></label>
+            {p && <div className="scale" role="group" aria-label={`Amount for ${r.title}`}>{SCALES.map(([v, label]) => <button key={v} aria-pressed={p.scale === v} onClick={() => plan(r.id, v)}>{label}</button>)}</div>}</li>;
+        })}</ul>
+      </section>
+      <section className="ingredients">
+        <h2>To buy</h2>
+        {!items.length ? <p className="hint">{chosen.length ? "The recipes you ticked have no ingredients saved." : "Your combined list appears here."}</p> : <>
+          <p className="hint">Tick what you already have. Only the rest is sent.</p>
+          <ul>{items.map(i => <li key={i.key}><label><input type="checkbox" checked={have.includes(i.key)} onChange={() => setHave(all => all.includes(i.key) ? all.filter(k => k !== i.key) : [...all, i.key])} /><span>{i.name}{i.from.length > 1 && <small>{i.from.join(", ")}</small>}</span><b>{i.amount}</b></label></li>)}</ul>
+          <div className="shopping"><SendList title={chosen.map(c => c.title).join(", ")} lines={needed.map(i => [i.name, i.amount].filter(Boolean).join(", "))} />
+            <button className="textbutton" onClick={onClear}>Clear and start over</button></div>
+        </>}
+      </section>
+    </div>
+  </>;
 }
 
 async function shrink(file: File): Promise<Blob> {
