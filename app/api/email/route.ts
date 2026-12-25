@@ -1,10 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { addPicture } from "@/lib/pictures";
 import { decodeText, extractRecipe, gatewayToken, sourceType, UserError, type ExtractedRecipe } from "@/lib/extract";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 200;
 
 // Checks that the request really came from Resend (Svix signature scheme).
 function verified(payload: string, headers: Headers, secret: string) {
@@ -48,8 +49,12 @@ async function save(importId: string, subject: string, body: string, token: stri
     title: subject.replace(/^((re|fwd?):\s*)+/i, "").trim() || "Recipe from email", category: "Uncategorized", ingredients: [], instructions: [],
     notes: `This recipe couldn't be read automatically. ${problem}${words ? `\n\nFrom the email:\n${words.slice(0, 4000)}` : ""}`
   };
-  const { error } = await supabase!.from("recipes").insert({ ...row, title: row.title || "Recipe from email", source_url: url || null, source_type: sourceType(url), needs_review: true, import_id: importId });
+  const { data: saved, error } = await supabase!.from("recipes").insert({ ...row, title: row.title || "Recipe from email", source_url: url || null, source_type: sourceType(url), needs_review: true, import_id: importId }).select("id, title, source_url, ingredients").single();
   if (error && error.code !== "23505") console.error("Could not save emailed recipe", error.message);
+  if (!saved) return;
+  // Without a readable recipe, use a photo from the link only.
+  try { await addPicture(saved, token, !!recipe); }
+  catch (e) { console.error("Could not add a picture", e instanceof Error ? e.message : e); }
 }
 
 export async function POST(req: Request) {

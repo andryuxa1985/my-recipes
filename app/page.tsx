@@ -1,49 +1,262 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
-import {supabase} from "@/lib/supabase";
-type Ingredient={name:string;quantity:string;unit:string};
-type Recipe={id:string;title:string;source_url?:string|null;source_type:string;category:string;description?:string;prep_minutes?:number|null;cook_minutes?:number|null;servings?:number|null;ingredients:Ingredient[];instructions:string[];notes?:string;created_at?:string;needs_review?:boolean};
-const blank=():Partial<Recipe>=>({title:"",source_url:"",source_type:"website",category:"Uncategorized",servings:4,ingredients:[{name:"",quantity:"",unit:"g"}],instructions:[""]});
-export default function Home(){
- const [recipes,setRecipes]=useState<Recipe[]>([]),[selected,setSelected]=useState<Recipe|null>(null),[filter,setFilter]=useState("All recipes"),[search,setSearch]=useState(""),[adding,setAdding]=useState(false),[form,setForm]=useState<Partial<Recipe>>(blank()),[qr,setQr]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[paste,setPaste]=useState(""),[importing,setImporting]=useState(false),[loading,setLoading]=useState(!!supabase),[importNote,setImportNote]=useState("");
- const configured=!!supabase;
- const editing=!!form.id;
- async function load(){if(!supabase){setMessage("Connect Supabase to enable shared cloud storage.");return;}const {data,error}=await supabase.from("recipes").select("*").order("created_at",{ascending:false});if(error)setMessage(error.message);else setRecipes((data||[]) as Recipe[]);setLoading(false);}
- useEffect(()=>{load()},[]);
- const categories=["All recipes","Breakfast","Lunch","Dinner","Pasta","Fish","Chicken","Baking","Dessert","Uncategorized"];
- const visible=useMemo(()=>recipes.filter(r=>(filter==="All recipes"||r.category===filter)&&(`${r.title} ${r.category} ${r.ingredients?.map(i=>i.name).join(" ")}`).toLowerCase().includes(search.toLowerCase())),[recipes,filter,search]);
- async function open(r:Recipe){setSelected(r);setAdding(false);try{setQr(r.source_url?await QRCode.toDataURL(r.source_url,{width:220,margin:1}):"");}catch{setQr("");}}
- function update<K extends keyof Recipe>(key:K,value:Recipe[K]){setForm(f=>({...f,[key]:value}));}
- async function saveRecipe(e:React.FormEvent){e.preventDefault();if(!supabase){setMessage("Cloud storage is not connected yet. Follow the setup instructions.");return;}setBusy(true);setMessage("");const {id,created_at,...fields}=form;const payload={...fields,needs_review:false,title:form.title?.trim()||"Untitled recipe",source_url:form.source_url?.trim()||null,ingredients:(form.ingredients||[]).filter(i=>i.name.trim()),instructions:(form.instructions||[]).filter(s=>s.trim())};const {data,error}=id?await supabase.from("recipes").update(payload).eq("id",id).select().single():await supabase.from("recipes").insert(payload).select().single();setBusy(false);if(error){setMessage(error.message);return;}setRecipes(prev=>id?prev.map(x=>x.id===id?data as Recipe:x):[data as Recipe,...prev]);setAdding(false);setForm(blank());setMessage(id?"Changes saved.":"Recipe saved.");open(data as Recipe);}
- async function remove(){if(!selected||!supabase)return;if(!confirm("Delete this recipe?"))return;const {error}=await supabase.from("recipes").delete().eq("id",selected.id);if(error){setMessage(error.message);return;}setRecipes(prev=>prev.filter(r=>r.id!==selected.id));setSelected(null);}
- function edit(r:Recipe){setForm({...r,ingredients:r.ingredients?.length?r.ingredients:[{name:"",quantity:"",unit:"g"}],instructions:r.instructions?.length?r.instructions:[""]});setSelected(null);setMessage("");setAdding(true);}
- async function importRecipe(){
-  setImporting(true);setImportNote("");
-  try{
-   const res=await fetch("/api/extract",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:form.source_url||"",text:paste})});
-   const out=await res.json();
-   if(!res.ok){setImportNote(out.error||"The import didn't work. Try again.");return;}
-   const r=out.recipe as Partial<Recipe>;
-   setForm(f=>({...f,...r,title:r.title||f.title,servings:r.servings??null,ingredients:r.ingredients?.length?r.ingredients:[{name:"",quantity:"",unit:""}],instructions:r.instructions?.length?r.instructions:[""]}));
-   setImportNote("Filled in below. AI can make mistakes, so check the amounts and steps before you save.");
-  }catch{setImportNote("The import didn't work. Check your connection and try again.");}
-  finally{setImporting(false);}
- }
- function cancel(){const original=recipes.find(r=>r.id===form.id);setAdding(false);setForm(blank());if(original)open(original);}
- async function markReviewed(){
-  if(!selected||!supabase)return;
-  const {error}=await supabase.from("recipes").update({needs_review:false}).eq("id",selected.id);
-  if(error){setMessage(error.message);return;}
-  setRecipes(prev=>prev.map(r=>r.id===selected.id?{...r,needs_review:false}:r));setSelected({...selected,needs_review:false});
- }
- function setIngredient(i:number,key:keyof Ingredient,value:string){const a=[...(form.ingredients||[])];a[i]={...a[i],[key]:value};update("ingredients",a);}
- function setStep(i:number,value:string){const a=[...(form.instructions||[])];a[i]=value;update("instructions",a);}
- return <div className="shell"><aside className="sidebar"><div className="brand">🍳 My Recipes</div><button className="primary" onClick={()=>{setSelected(null);setForm(blank());setPaste("");setImportNote("");setAdding(true)}}>＋ Add recipe</button><div className="navlabel">Your cookbook</div><nav className="nav">{categories.map(c=><button key={c} className={filter===c?"active":""} onClick={()=>{setFilter(c);setSelected(null);setAdding(false)}}>{c}</button>)}</nav><div className="navlabel">Library</div><div className="muted" style={{padding:"0 9px",fontSize:13}}>{loading?"Loading…":`${recipes.length} saved ${recipes.length===1?"recipe":"recipes"}`}</div></aside>
- <main className="main"><header className="top"><div><h1>{selected?selected.title:adding?(editing?"Edit recipe":"Add a recipe"):filter}</h1><div className="muted">A simple place for all your recipes.</div><div className="muted emailnote"><em>Send a recipe link to <a href="mailto:recipes@aaminiourk.resend.app">recipes@aaminiourk.resend.app</a> to add it here.</em></div></div>{selected&&<div className="row"><button className="btn dark" onClick={()=>edit(selected)}>Edit</button><button className="btn" onClick={()=>{setSelected(null);setQr("")}}>← Back</button></div>}</header>
- {!selected&&!adding&&<><input className="search" placeholder="Search recipes or ingredients…" value={search} onChange={e=>setSearch(e.target.value)}/>{!configured&&<div className="panel muted">Cloud database isn't configured yet. Follow README.md to connect your Supabase project.</div>}<div className="grid">{visible.map(r=><button className="recipe" key={r.id} onClick={()=>open(r)}><h3>{r.title}</h3>{r.needs_review&&<div className="review">Needs review</div>}<div className="tag">{r.category} · {r.servings||"?"} servings</div><div className="tag" style={{marginTop:10}}>{r.ingredients?.length||0} ingredients</div></button>)}</div>{loading?<div className="empty" role="status">Loading your recipes…</div>:configured&&visible.length===0&&<div className="empty">{recipes.length?"No recipes match.":"No recipes here yet. Add your first recipe."}</div>}</>}
- {adding&&<form className="panel formgrid" onSubmit={saveRecipe}><label>Recipe link (optional)<input type="url" className="field" placeholder="https://…" value={form.source_url||""} onChange={e=>{const u=e.target.value;update("source_url",u);update("source_type",/youtu\.be|youtube\.com/i.test(u)?"youtube":/instagram\.com/i.test(u)?"instagram":"website")}}/></label>{!editing&&<div className="import"><label>Or paste the recipe text or caption<textarea className="field" rows={3} placeholder="Useful for Instagram, YouTube and sites that block the app" value={paste} onChange={e=>setPaste(e.target.value)}/></label><button type="button" className="btn dark" disabled={importing||(!paste.trim()&&!form.source_url)} onClick={importRecipe}>{importing?"Reading the recipe…":"✨ Fill in with AI"}</button>{importNote&&<p role="status">{importNote}</p>}</div>}<label>Recipe name<input className="field" placeholder="e.g. Lemon chicken" value={form.title||""} onChange={e=>update("title",e.target.value)}/></label><div className="two"><label>Category<select className="field" value={form.category} onChange={e=>update("category",e.target.value)}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label><label>Servings<input type="number" min="1" className="field" value={form.servings||""} onChange={e=>update("servings",Number(e.target.value)||null)}/></label></div><div className="two"><label>Prep minutes<input type="number" min="0" className="field" value={form.prep_minutes??""} onChange={e=>update("prep_minutes",e.target.value===""?null:Math.round(Number(e.target.value)))}/></label><label>Cook minutes<input type="number" min="0" className="field" value={form.cook_minutes??""} onChange={e=>update("cook_minutes",e.target.value===""?null:Math.round(Number(e.target.value)))}/></label></div><h3>Ingredients</h3>{(form.ingredients||[]).map((ing,i)=><div className="ingredient" key={i}><input className="field" placeholder="Ingredient" value={ing.name} onChange={e=>setIngredient(i,"name",e.target.value)}/><div className="row"><input className="field" placeholder="Qty" value={ing.quantity} onChange={e=>setIngredient(i,"quantity",e.target.value)}/><input className="field" placeholder="g / ml" value={ing.unit} onChange={e=>setIngredient(i,"unit",e.target.value)}/></div></div>)}<button type="button" className="btn" onClick={()=>update("ingredients",[...(form.ingredients||[]),{name:"",quantity:"",unit:"g"}])}>＋ Ingredient</button><h3>Instructions</h3>{(form.instructions||[]).map((s,i)=><textarea key={i} className="field" rows={2} placeholder={`Step ${i+1}`} value={s} onChange={e=>setStep(i,e.target.value)}/>)}<button type="button" className="btn" onClick={()=>update("instructions",[...(form.instructions||[]),""])}>＋ Step</button><label>Notes<textarea className="field" rows={2} value={form.notes||""} onChange={e=>update("notes",e.target.value)}/></label><div className="row"><button className="btn dark" disabled={busy}>{busy?"Saving…":editing?"Save changes":"Save recipe"}</button><button type="button" className="btn" onClick={cancel}>Cancel</button></div></form>}
- {selected&&<>{selected.needs_review&&<div className="panel notice"><span>This recipe was added by email. Check the amounts and steps against the original.</span><button className="btn" onClick={markReviewed}>Mark as reviewed</button></div>}<div className="row muted" style={{marginBottom:15}}><span>{selected.category}</span><span>·</span><span>{selected.servings||"?"} servings</span><span>·</span><span>{selected.prep_minutes||"—"} min prep</span><span>·</span><span>{selected.cook_minutes||"—"} min cook</span></div>{selected.description&&<p>{selected.description}</p>}<div className="two"><section className="panel"><h2>Ingredients</h2>{selected.ingredients?.map((i,n)=><div className="ingredient" key={n}><span>{i.name}</span><b>{[i.quantity,i.unit].filter(Boolean).join(" ")}</b></div>)}</section><section className="panel"><h2>Original source</h2>{selected.source_url&&/^https?:/i.test(selected.source_url)?<><p><a href={selected.source_url} target="_blank" rel="noreferrer">Open recipe ↗</a></p>{qr&&<img className="qr" src={qr} alt="QR code for original recipe"/>}<div className="muted" style={{fontSize:12}}>Scan to open the original link.</div></>:<p className="muted">No link saved for this recipe.</p>}<button className="btn danger" style={{marginTop:18}} onClick={remove}>Delete recipe</button></section></div><section className="panel"><h2>Instructions</h2>{selected.instructions?.map((s,n)=><div className="step" key={n}><b>{n+1}.</b> {s}</div>)}</section>{selected.notes&&<section className="panel"><h2>Notes</h2>{selected.notes}</section>}</>}
- {message&&<p className="muted" style={{marginTop:16}}>{message}</p>}
- </main></div>;
+import { scaleAmount } from "@/lib/amounts";
+import { supabase } from "@/lib/supabase";
+
+type Ingredient = { name: string; quantity: string; unit: string };
+type Recipe = {
+  id: string; title: string; source_url?: string | null; source_type: string; category: string; description?: string | null;
+  prep_minutes?: number | null; cook_minutes?: number | null; servings?: number | null;
+  ingredients: Ingredient[]; instructions: string[]; notes?: string | null; created_at?: string;
+  needs_review?: boolean; image_url?: string | null; image_kind?: "link" | "ai" | "upload" | null;
+};
+
+const EMAIL = "recipes@aaminiourk.resend.app";
+const CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Pasta", "Fish", "Chicken", "Baking", "Dessert", "Uncategorized"];
+const blank = (): Partial<Recipe> => ({ title: "", source_url: "", source_type: "website", category: "Uncategorized", servings: null, ingredients: [{ name: "", quantity: "", unit: "" }], instructions: [""] });
+const isLink = (u?: string | null): u is string => !!u && /^https?:\/\//i.test(u);
+const time = (m: number) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`;
+const totalTime = (r: Recipe) => (r.prep_minutes || 0) + (r.cook_minutes || 0);
+const sourceName = (u: string) => { try { const h = new URL(u).hostname.replace(/^(www|m)\./, ""); return /youtu/.test(h) ? "YouTube" : /instagram/.test(h) ? "Instagram" : h; } catch { return "Original"; } };
+
+function Photo({ recipe, finding, className }: { recipe: Pick<Recipe, "title" | "category" | "image_url">; finding?: boolean; className?: string }) {
+  const [broken, setBroken] = useState("");
+  const url = recipe.image_url;
+  if (isLink(url) && broken !== url) return <img className={`photo ${className || ""}`} src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(url)} />;
+  return <div className={`photo tile tile-${(recipe.category || "Uncategorized").toLowerCase()} ${className || ""}`}>{finding ? <span role="status">Adding a picture…</span> : <span aria-hidden="true">{recipe.title.trim().charAt(0).toUpperCase()}</span>}</div>;
+}
+
+export default function Home() {
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [loading, setLoading] = useState(!!supabase);
+  const [view, setView] = useState<"list" | "recipe" | "form">("list");
+  const [openId, setOpenId] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState<Partial<Recipe>>(blank());
+  const [message, setMessage] = useState("");
+  const [finding, setFinding] = useState<string[]>([]);
+  const selected = recipes.find(r => r.id === openId);
+
+  useEffect(() => {
+    (async () => {
+      if (!supabase) { setMessage("The database isn't connected yet. Follow the setup steps in README.md."); return; }
+      const { data, error } = await supabase.from("recipes").select("*").order("created_at", { ascending: false });
+      if (error) setMessage(error.message); else setRecipes((data || []) as Recipe[]);
+      setLoading(false);
+    })();
+  }, []);
+
+  const tabs = useMemo(() => CATEGORIES.filter(c => recipes.some(r => r.category === c)), [recipes]);
+  const visible = useMemo(() => {
+    const words = search.trim().toLowerCase();
+    return recipes.filter(r => (filter === "All" || r.category === filter) && `${r.title} ${r.category} ${r.ingredients?.map(i => i.name).join(" ")}`.toLowerCase().includes(words));
+  }, [recipes, filter, search]);
+
+  function go(next: "list" | "recipe" | "form", id = "") { setView(next); setOpenId(id); setMessage(""); window.scrollTo(0, 0); }
+  function change(id: string, fields: Partial<Recipe>) { setRecipes(all => all.map(r => r.id === id ? { ...r, ...fields } : r)); }
+  function startNew() { setForm(blank()); go("form"); }
+
+  async function findPicture(id: string) {
+    setFinding(all => [...all, id]);
+    try {
+      const res = await fetch("/api/picture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+      const out = await res.json();
+      if (res.ok && out) change(id, out); else setMessage(out?.error || "The picture couldn't be added. Try again.");
+    } catch { setMessage("The picture couldn't be added. Check your connection and try again."); }
+    finally { setFinding(all => all.filter(x => x !== id)); }
+  }
+
+  async function save() {
+    if (!supabase) { setMessage("The database isn't connected yet."); return; }
+    const { id, created_at, ...fields } = form;
+    const payload = {
+      ...fields, needs_review: false, title: form.title?.trim() || "Untitled recipe", source_url: form.source_url?.trim() || null,
+      ingredients: (form.ingredients || []).filter(i => i.name.trim()), instructions: (form.instructions || []).filter(s => s.trim())
+    };
+    const { data, error } = id ? await supabase.from("recipes").update(payload).eq("id", id).select().single() : await supabase.from("recipes").insert(payload).select().single();
+    if (error) { setMessage(error.message); return; }
+    const saved = data as Recipe;
+    setRecipes(all => id ? all.map(r => r.id === id ? saved : r) : [saved, ...all]);
+    go("recipe", saved.id);
+    setMessage(id ? "Changes saved." : "Recipe saved.");
+    if (!id && !saved.image_url) findPicture(saved.id);
+  }
+
+  async function remove(r: Recipe) {
+    if (!supabase || !confirm(`Delete "${r.title}"? This can't be undone.`)) return;
+    const { error } = await supabase.from("recipes").delete().eq("id", r.id);
+    if (error) { setMessage(error.message); return; }
+    setRecipes(all => all.filter(x => x.id !== r.id)); go("list");
+  }
+
+  async function markReviewed(r: Recipe) {
+    if (!supabase) return;
+    const { error } = await supabase.from("recipes").update({ needs_review: false }).eq("id", r.id);
+    if (error) setMessage(error.message); else change(r.id, { needs_review: false });
+  }
+
+  if (view === "form") return <div className="page">
+    <div className="bar"><button className="back" onClick={() => form.id ? go("recipe", form.id) : go("list")}><Arrow />Cancel</button></div>
+    <h1>{form.id ? "Edit recipe" : "Add a recipe"}</h1>
+    <RecipeForm form={form} setForm={setForm} onSave={save} />
+    {message && <p className="message" role="status">{message}</p>}
+  </div>;
+
+  if (view === "recipe" && selected) return <div className="page">
+    <div className="bar"><button className="back" onClick={() => go("list")}><Arrow />All recipes</button><button className="btn" onClick={() => { setForm({ ...selected }); go("form"); }}>Edit</button></div>
+    {message && <p className="message" role="status">{message}</p>}
+    <RecipeView key={selected.id} recipe={selected} finding={finding.includes(selected.id)} onReviewed={() => markReviewed(selected)} onPicture={() => findPicture(selected.id)} onDelete={() => remove(selected)} />
+  </div>;
+
+  return <div className="page">
+    <header className="top">
+      <div className="brand">My Recipes</div>
+      <label className="search"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M12.2 12.2 16 16" /></svg><input type="search" aria-label="Search recipes or ingredients" placeholder="Search recipes or ingredients" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <button className="btn primary add" onClick={startNew}>Add recipe</button>
+    </header>
+    <div className="heading">
+      <h1>{filter === "All" ? "All recipes" : filter}</h1>
+      <p className="emailnote">Send a recipe link to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> to add it here.</p>
+    </div>
+    {tabs.length > 0 && <nav className="tabs" aria-label="Categories">{["All", ...tabs].map(c => <button key={c} aria-pressed={filter === c} onClick={() => setFilter(c)}>{c}</button>)}</nav>}
+    {message && <p className="message" role="status">{message}</p>}
+    <main className="grid">{visible.map(r => <button className="card" key={r.id} onClick={() => go("recipe", r.id)}>
+      <Photo recipe={r} finding={finding.includes(r.id)} />
+      <span className="cardtitle">{r.title}{r.needs_review && <span className="review">Needs review</span>}</span>
+      <span className="meta">{[r.category !== "Uncategorized" && r.category, totalTime(r) > 0 && time(totalTime(r))].filter(Boolean).join(", ")}</span>
+    </button>)}</main>
+    {loading ? <p className="empty" role="status">Loading your recipes…</p> : supabase && visible.length === 0 && <p className="empty">{recipes.length ? "No recipes match." : "No recipes here yet. Add your first recipe."}</p>}
+  </div>;
+}
+
+function Arrow() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 3 5 9l6 6" /></svg>; }
+
+function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { recipe: Recipe; finding: boolean; onReviewed: () => void; onPicture: () => void; onDelete: () => void }) {
+  const [scale, setScale] = useState(1);
+  const [qr, setQr] = useState("");
+  const facts: [string, React.ReactNode][] = [];
+  if (r.prep_minutes) facts.push(["Prep time", time(r.prep_minutes)]);
+  if (r.cook_minutes) facts.push(["Cook time", time(r.cook_minutes)]);
+  if (r.servings) facts.push(["Servings", scaleAmount(String(r.servings), scale)]);
+  if (r.category !== "Uncategorized") facts.push(["Category", r.category]);
+  if (isLink(r.source_url)) facts.push(["Source", <a key="s" href={r.source_url} target="_blank" rel="noreferrer">{sourceName(r.source_url)}</a>]);
+  async function toggleQr() { if (qr) setQr(""); else if (r.source_url) try { setQr(await QRCode.toDataURL(r.source_url, { width: 320, margin: 1 })); } catch { setQr(""); } }
+
+  return <article>
+    {r.needs_review && <div className="notice"><span>This recipe was added by email. Check the amounts and steps against the original.</span><button className="btn" onClick={onReviewed}>Mark as reviewed</button></div>}
+    <div className="hero">
+      <div>
+        <h1>{r.title}</h1>
+        {r.description && <p className="description">{r.description}</p>}
+        {facts.length > 0 && <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      </div>
+      <figure>
+        <Photo recipe={r} finding={finding} className="large" />
+        {r.image_url && r.image_kind === "ai" && <figcaption>AI-made picture. Your dish may look different.</figcaption>}
+        {!r.image_url && !finding && <figcaption><button className="btn" onClick={onPicture}>Add a picture</button></figcaption>}
+      </figure>
+    </div>
+    <div className="columns">
+      <section className="ingredients">
+        <div className="sectionhead"><h2>Ingredients</h2><div className="scale" role="group" aria-label="Recipe amount">{([[0.5, "½×"], [1, "1×"], [2, "2×"]] as [number, string][]).map(([v, label]) => <button key={v} aria-pressed={scale === v} onClick={() => setScale(v)}>{label}</button>)}</div></div>
+        {scale !== 1 && <p className="hint">Only this list changes. Amounts written in the steps, cooking times and pan sizes are still for the original recipe.</p>}
+        <ul>{r.ingredients?.map((i, n) => <li key={n}><label><input type="checkbox" /><span>{i.name}</span><b>{[scaleAmount(i.quantity || "", scale), i.unit].filter(Boolean).join(" ")}</b></label></li>)}</ul>
+      </section>
+      <section className="steps">
+        <h2>Steps</h2>
+        <ol>{r.instructions?.map((s, n) => <li key={n}><span className="n">{n + 1}</span><span>{s}</span></li>)}</ol>
+        {r.notes && <div className="notes"><h3>Notes</h3><p>{r.notes}</p></div>}
+      </section>
+    </div>
+    <footer className="foot">
+      {isLink(r.source_url) ? <a href={r.source_url} target="_blank" rel="noreferrer">Open the original recipe</a> : <span />}
+      <div className="actions">{isLink(r.source_url) && <button className="btn qrbutton" aria-expanded={!!qr} onClick={toggleQr}>{qr ? "Hide QR code" : "Show QR code"}</button>}<button className="btn danger" onClick={onDelete}>Delete recipe</button></div>
+      {qr && <img className="qr" src={qr} alt="QR code for the original recipe" />}
+    </footer>
+  </article>;
+}
+
+async function shrink(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas"); canvas.width = Math.round(img.naturalWidth * k); canvas.height = Math.round(img.naturalHeight * k);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error("empty")), "image/jpeg", 0.85));
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function RecipeForm({ form, setForm, onSave }: { form: Partial<Recipe>; setForm: React.Dispatch<React.SetStateAction<Partial<Recipe>>>; onSave: () => Promise<void> }) {
+  const [paste, setPaste] = useState(""), [importing, setImporting] = useState(false), [importNote, setImportNote] = useState("");
+  const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false), [photoNote, setPhotoNote] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  const set = (fields: Partial<Recipe>) => setForm(f => ({ ...f, ...fields }));
+  const ingredients = form.ingredients?.length ? form.ingredients : [{ name: "", quantity: "", unit: "" }];
+  const steps = form.instructions?.length ? form.instructions : [""];
+  const setIngredient = (n: number, fields: Partial<Ingredient>) => set({ ingredients: ingredients.map((x, i) => i === n ? { ...x, ...fields } : x) });
+  const minutes = (v: string) => v === "" ? null : Math.max(0, Math.round(Number(v)));
+
+  async function importRecipe() {
+    setImporting(true); setImportNote("");
+    try {
+      const res = await fetch("/api/extract", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: form.source_url || "", text: paste }) });
+      const out = await res.json();
+      if (!res.ok) { setImportNote(out.error || "The import didn't work. Try again."); return; }
+      const r = out.recipe as Partial<Recipe>;
+      setForm(f => ({ ...f, ...r, title: r.title || f.title }));
+      setImportNote("Filled in below. AI can make mistakes, so check the amounts and steps before you save.");
+    } catch { setImportNote("The import didn't work. Check your connection and try again."); }
+    finally { setImporting(false); }
+  }
+
+  async function choosePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const chosen = e.target.files?.[0]; e.target.value = "";
+    if (!chosen) return;
+    setUploading(true); setPhotoNote("");
+    try {
+      let photo: Blob;
+      try { photo = await shrink(chosen); } catch { setPhotoNote("This browser can't open that photo. Try a JPG or PNG."); return; }
+      const res = await fetch("/api/upload", { method: "POST", headers: { "content-type": "image/jpeg" }, body: photo });
+      const out = await res.json();
+      if (res.ok) set(out); else setPhotoNote(out.error || "The photo couldn't be saved. Try again.");
+    } catch { setPhotoNote("The photo couldn't be saved. Check your connection and try again."); }
+    finally { setUploading(false); }
+  }
+
+  return <form className="form" onSubmit={async e => { e.preventDefault(); setBusy(true); await onSave(); setBusy(false); }}>
+    <label>Recipe link (optional)<input type="url" placeholder="https://…" value={form.source_url || ""} onChange={e => { const u = e.target.value; set({ source_url: u, source_type: /youtu\.be|youtube\.com/i.test(u) ? "youtube" : /instagram\.com/i.test(u) ? "instagram" : "website" }); }} /></label>
+    {!form.id && <div className="import">
+      <label>Or paste the recipe text or caption<textarea rows={3} placeholder="Useful for Instagram, YouTube and sites that block the app" value={paste} onChange={e => setPaste(e.target.value)} /></label>
+      <button type="button" className="btn primary" disabled={importing || (!paste.trim() && !form.source_url)} onClick={importRecipe}>{importing ? "Reading the recipe…" : "Fill in with AI"}</button>
+      {importNote && <p role="status">{importNote}</p>}
+    </div>}
+    <label>Recipe name<input placeholder="e.g. Lemon chicken" value={form.title || ""} onChange={e => set({ title: e.target.value })} /></label>
+    <div className="photofield">
+      {isLink(form.image_url) && <Photo recipe={{ title: form.title || "", category: form.category || "", image_url: form.image_url }} />}
+      <div>
+        <div className="label">Picture</div>
+        <p className="hint">{form.image_url ? "You can replace this with your own photo." : form.id ? "This recipe has no picture yet." : "Leave this empty and a picture is added after you save."}</p>
+        <div className="actions"><button type="button" className="btn" disabled={uploading} onClick={() => file.current?.click()}>{uploading ? "Adding photo…" : "Choose a photo"}</button>{form.image_url && <button type="button" className="btn" onClick={() => set({ image_url: null, image_kind: null })}>Remove picture</button>}</div>
+        <input ref={file} type="file" accept="image/*" hidden onChange={choosePhoto} />
+        {photoNote && <p role="status">{photoNote}</p>}
+      </div>
+    </div>
+    <div className="fields">
+      <label>Category<select value={form.category} onChange={e => set({ category: e.target.value })}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select></label>
+      <label>Servings<input type="number" min="1" step="any" value={form.servings ?? ""} onChange={e => set({ servings: Number(e.target.value) || null })} /></label>
+      <label>Prep minutes<input type="number" min="0" value={form.prep_minutes ?? ""} onChange={e => set({ prep_minutes: minutes(e.target.value) })} /></label>
+      <label>Cook minutes<input type="number" min="0" value={form.cook_minutes ?? ""} onChange={e => set({ cook_minutes: minutes(e.target.value) })} /></label>
+    </div>
+    <h2>Ingredients</h2>
+    {ingredients.map((i, n) => <div className="ingredientrow" key={n}><input aria-label={`Ingredient ${n + 1}`} placeholder="Ingredient" value={i.name} onChange={e => setIngredient(n, { name: e.target.value })} /><input aria-label={`Quantity ${n + 1}`} placeholder="Qty" value={i.quantity} onChange={e => setIngredient(n, { quantity: e.target.value })} /><input aria-label={`Unit ${n + 1}`} placeholder="Unit" value={i.unit} onChange={e => setIngredient(n, { unit: e.target.value })} /></div>)}
+    <button type="button" className="btn" onClick={() => set({ ingredients: [...ingredients, { name: "", quantity: "", unit: "" }] })}>Add ingredient</button>
+    <h2>Steps</h2>
+    {steps.map((s, n) => <textarea key={n} aria-label={`Step ${n + 1}`} rows={Math.max(2, Math.ceil(s.length / 70))} placeholder={`Step ${n + 1}`} value={s} onChange={e => set({ instructions: steps.map((x, i) => i === n ? e.target.value : x) })} />)}
+    <button type="button" className="btn" onClick={() => set({ instructions: [...steps, ""] })}>Add step</button>
+    <label>Notes<textarea rows={3} value={form.notes || ""} onChange={e => set({ notes: e.target.value })} /></label>
+    <button className="btn primary" disabled={busy || uploading || importing}>{busy ? "Saving…" : form.id ? "Save changes" : "Save recipe"}</button>
+  </form>;
 }

@@ -34,6 +34,9 @@ You explicitly requested no login and no access protection. The included Supabas
 ## 5. Recipes by email
 Emails sent to the Resend receiving address are posted to `/api/email`. Only addresses in `ALLOWED_SENDERS` can add recipes. Each email adds one recipe, from its first link or its text, and it is marked "Needs review". If the link can't be read, the link is saved on its own. Set `RESEND_API_KEY` (full access), `RESEND_WEBHOOK_SECRET` and `ALLOWED_SENDERS` in Vercel, and subscribe the webhook to `email.received`.
 
+## 6. Pictures
+Every new recipe gets a picture: the photo from its link if there is one, otherwise an AI-made one, which is labeled. You can also upload your own. AI pictures and uploads are stored in a public Vercel Blob store connected to the project. Daily limits are set in `lib/pictures.ts`.
+
 ## Current features
 - Recipe categories and search
 - Add and edit recipes (ingredients and instructions; the source link is optional)
@@ -42,6 +45,4 @@ Emails sent to the Resend receiving address are posted to `/api/email`. Only add
 - Responsive layout suitable for phone and desktop
 
 ## Not yet included
-- Serving-size scaling
 - Consolidated shopping list
-- Image uploads

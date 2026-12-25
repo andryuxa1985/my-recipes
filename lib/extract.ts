@@ -19,7 +19,7 @@ function isPrivate(ip: string): boolean {
   return !/^[23]/.test(ip);
 }
 
-async function checkPublic(url: URL) {
+export async function checkPublic(url: URL) {
   if (!/^https?:$/.test(url.protocol) || url.port || url.username) throw new UserError("Enter a normal web address that starts with https://");
   const host = url.hostname.replace(/^\[|\]$/g, "");
   let addresses: { address: string }[];
@@ -28,7 +28,7 @@ async function checkPublic(url: URL) {
   if (!addresses.length || addresses.some(a => isPrivate(a.address))) throw new UserError("That address can't be opened.");
 }
 
-async function fetchPage(start: string): Promise<string> {
+export async function fetchPage(start: string): Promise<string> {
   let url: URL;
   try { url = new URL(start); } catch { throw new UserError("Enter a valid link."); }
   for (let hop = 0; hop < 6; hop++) {
@@ -55,7 +55,7 @@ async function fetchPage(start: string): Promise<string> {
 }
 
 type Json = Record<string, unknown>;
-function findRecipe(node: unknown, depth = 0): Json | null {
+export function findRecipe(node: unknown, depth = 0): Json | null {
   if (!node || typeof node !== "object" || depth > 8) return null;
   if (Array.isArray(node)) { for (const n of node) { const r = findRecipe(n, depth + 1); if (r) return r; } return null; }
   const o = node as Json;
