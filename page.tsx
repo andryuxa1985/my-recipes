@@ -1,4 +1,4 @@
-\"use client\";
+"use client";
 import {useEffect,useMemo,useState} from "react";
 import QRCode from "qrcode";
 import {supabase} from "@/lib/supabase";
