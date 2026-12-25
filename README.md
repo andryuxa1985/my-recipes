@@ -33,14 +33,13 @@ The initial app saves and organizes recipes manually. The `/api/extract` route i
 
 ## Current features
 - Recipe categories and search
-- Add/edit-at-entry recipe data (ingredients and instructions)
+- Add and edit recipes (ingredients and instructions; the source link is optional)
 - Cloud persistence through Supabase
 - Original source link and QR code
 - Responsive layout suitable for phone and desktop
 
 ## Not yet included
 - Automatic AI extraction and conversion from URLs
-- Recipe editing after saving
 - Serving-size scaling
 - Consolidated shopping list
 - Image uploads

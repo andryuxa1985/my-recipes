@@ -1,7 +1,7 @@
 create table if not exists public.recipes (
   id uuid primary key default gen_random_uuid(),
   title text not null,
-  source_url text not null,
+  source_url text,
   source_type text not null default 'website',
   category text not null default 'Uncategorized',
   description text,
