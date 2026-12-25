@@ -105,7 +105,7 @@ const SYSTEM = `You turn text into one structured recipe. The text comes from a 
 Use only what the text states. Never invent ingredients, amounts, times or steps; use an empty string or null when something is missing.
 Always write every field in natural English, translating the title, description, ingredients, units, steps and notes when the text is in another language. Use the usual English name for each ingredient, and keep a well-known dish name (such as "Tiramisu") as it is.
 If you translated, end notes with "Translated from <language>." and otherwise do not mention translation.
-Never convert or change amounts: translate the unit word only (for example "EL" or "cucharada" becomes "tbsp", "TL" becomes "tsp") and keep grams, millilitres and Celsius as they are. Put the amount in quantity and the measure in unit; preparation such as "chopped" stays in name.
+Never convert or change amounts: translate the unit word only (for example "EL" or "cucharada" becomes "tbsp", "TL" becomes "tsp") and keep grams, millilitres and Celsius as they are. Put the amount in quantity and the measure in unit; preparation such as "chopped" stays in name. For things that are simply counted, such as eggs, leave unit empty; never write "number", "piece", "pcs" or "whole" as a unit.
 Write each instruction as one short step in your own words, keeping every temperature, time and safety warning exactly. Do not number the steps.
 description is at most one sentence. Set is_recipe to false if the text has no actual recipe with ingredients or steps.`;
 
@@ -145,5 +145,6 @@ export async function extractRecipe({ text = "", url = "" }: { text?: string; ur
   if (choice?.finish_reason === "length") throw new UserError("That recipe is too long to import in one go. Paste a shorter part.");
   const { is_recipe, ...recipe } = JSON.parse(choice?.message?.content || "{}");
   if (!is_recipe || (!recipe.ingredients?.length && !recipe.instructions?.length)) throw new UserError(`No recipe was found there. ${text ? "Check the pasted text." : PASTE_HINT}`);
+  for (const i of recipe.ingredients || []) if (/^(numbers?|pieces?|pcs?\.?|whole|units?|count|each|n\/a|none)$/i.test(i.unit.trim())) i.unit = "";
   return recipe as ExtractedRecipe;
 }
