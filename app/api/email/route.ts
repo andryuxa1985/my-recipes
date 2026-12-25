@@ -81,7 +81,7 @@ async function save(importId: string, subject: string, body: string, token: stri
   }
   // The site is public, so text from the email itself (signatures, phone numbers) is never saved here.
   const name = subject.replace(/^((re|fwd?):\s*)+/i, "").trim().replace(/^watch\s+["“](.+)["”]\s+on youtube$/i, "$1").replace(/^sent from .*$/i, "");
-  const rows = recipes.length ? recipes : [{ title: name || "Recipe from email", category: "Uncategorized", ingredients: [], instructions: [], notes: `This recipe couldn't be read automatically. ${problem}` }];
+  const rows: (Partial<ExtractedRecipe> & { title: string })[] = recipes.length ? recipes : [{ title: name || "Recipe from email", category: "Uncategorized", ingredients: [], instructions: [], notes: `This recipe couldn't be read automatically. ${problem}` }];
   for (const [n, row] of rows.entries()) {
     const fields = { ...row, title: row.title || "Recipe from email", source_url: url || null, source_type: sourceType(url), needs_review: true, import_id: n ? `${importId}#${n + 1}` : importId };
     const table = supabase!.from("recipes");
