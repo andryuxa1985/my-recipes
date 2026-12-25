@@ -136,6 +136,24 @@ function Arrow() { return <svg width="18" height="18" viewBox="0 0 18 18" fill="
 function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { recipe: Recipe; finding: boolean; onReviewed: () => void; onPicture: (replace: boolean) => void; onDelete: () => void }) {
   const [scale, setScale] = useState(1);
   const [qr, setQr] = useState("");
+  const [have, setHave] = useState<number[]>([]);
+  const [listNote, setListNote] = useState("");
+  const canShare = typeof navigator !== "undefined" && "share" in navigator;
+  const amount = (i: Ingredient) => [scaleAmount(i.quantity || "", scale), /^number$/i.test(i.unit || "") ? "" : i.unit].filter(Boolean).join(" ");
+  const needed = (r.ingredients || []).filter((_, n) => !have.includes(n));
+
+  // One ingredient per line, so Notes and Keep can turn the list into checkboxes.
+  async function sendList(share: boolean) {
+    const title = `Shopping list: ${r.title}`;
+    const text = [title, ...needed.map(i => [i.name, amount(i)].filter(Boolean).join(", "))].join("\n");
+    setListNote("");
+    if (share) {
+      try { await navigator.share({ title, text }); return; }
+      catch (e) { if (e instanceof Error && e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); setListNote("List copied. Paste it into Notes, Keep or any other app."); }
+    catch { setListNote("The list couldn't be copied in this browser."); }
+  }
   const facts: [string, React.ReactNode][] = [];
   if (r.prep_minutes) facts.push(["Prep time", time(r.prep_minutes)]);
   if (r.cook_minutes) facts.push(["Cook time", time(r.cook_minutes)]);
@@ -163,7 +181,13 @@ function RecipeView({ recipe: r, finding, onReviewed, onPicture, onDelete }: { r
       <section className="ingredients">
         <div className="sectionhead"><h2>Ingredients</h2><div className="scale" role="group" aria-label="Recipe amount">{([[0.5, "½×"], [1, "1×"], [2, "2×"]] as [number, string][]).map(([v, label]) => <button key={v} aria-pressed={scale === v} onClick={() => setScale(v)}>{label}</button>)}</div></div>
         {scale !== 1 && <p className="hint">Only this list changes. Amounts written in the steps, cooking times and pan sizes are still for the original recipe.</p>}
-        <ul>{r.ingredients?.map((i, n) => <li key={n}><label><input type="checkbox" /><span>{i.name}</span><b>{[scaleAmount(i.quantity || "", scale), /^number$/i.test(i.unit || "") ? "" : i.unit].filter(Boolean).join(" ")}</b></label></li>)}</ul>
+        <ul>{r.ingredients?.map((i, n) => <li key={n}><label><input type="checkbox" checked={have.includes(n)} onChange={() => setHave(all => all.includes(n) ? all.filter(x => x !== n) : [...all, n])} /><span>{i.name}</span><b>{amount(i)}</b></label></li>)}</ul>
+        {!!r.ingredients?.length && <div className="shopping">
+          <h3>Shopping list</h3>
+          <p className="hint">{needed.length ? "Tick what you already have. Only the rest goes on the list." : "Everything is ticked, so there's nothing to buy."}</p>
+          <div className="actions">{canShare && <button className="btn" disabled={!needed.length} onClick={() => sendList(true)}>Send to Notes or Keep</button>}<button className="btn" disabled={!needed.length} onClick={() => sendList(false)}>Copy list</button></div>
+          {listNote && <p className="hint" role="status">{listNote}</p>}
+        </div>}
       </section>
       <section className="steps">
         <h2>Steps</h2>

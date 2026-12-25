@@ -64,6 +64,7 @@ h3{margin:0;font-size:17px;font-weight:600}
 .ingredients label span{flex:1;min-width:0;overflow-wrap:break-word}.ingredients b{max-width:50%;font-weight:600;text-align:right}
 .ingredients input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--green)}
 .ingredients input:checked~*{color:#69726b;text-decoration:line-through}
+.shopping{margin-top:24px}.shopping .hint{margin:4px 0 14px}.shopping [role=status]{margin:12px 0 0}
 .steps h2{line-height:52px}
 .steps ol{display:flex;flex-direction:column;gap:22px}
 .steps li{display:flex;gap:18px;font-size:18px}.steps li span:last-child{flex:1;min-width:0;max-width:62ch;overflow-wrap:break-word}
